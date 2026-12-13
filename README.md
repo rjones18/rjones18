@@ -40,12 +40,6 @@ My roots are in **DevOps, Linux, automation and platform engineering**, and I br
 <tr>
 <td width="33%" valign="top">
 
-### 🎯 Hiring for cloud security?
-Start with my **[featured missions](#featured-missions)**, then the **[Terraform module forge](#terraform-module-forge)**. Every project shows how I approach a system end to end: design → secure → automate → deploy → observe.
-
-</td>
-<td width="33%" valign="top">
-
 ### 🛡️ Fellow security engineer?
 Check out **[terraform-policy-gate](https://github.com/rjones18/terraform-policy-gate)**: Checkov plus custom OPA/Rego policies, severity thresholds, and risk exceptions **that expire**. PRs welcome.
 
