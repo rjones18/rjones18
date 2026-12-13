@@ -42,7 +42,14 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual([l["pct"] for l in langs], [66.7, 33.3])
 
     def test_stats(self):
-        self.assertEqual(up.stats(DATA, TODAY), {"contributions": 1234, "repos": 3, "modules": 2, "since": 2020, "years": 6})
+        self.assertEqual(up.stats(DATA, TODAY), {"contributions": 1234, "repos": 3, "modules": 2, "since": 2020, "years": 6,
+                                                 "power": 1234 + 150 + 200 + 500 * up.CERTIFICATIONS})
+
+    def test_over_9000_badge_only_when_earned(self):
+        low = dict(up.stats(DATA, TODAY), power=8999)
+        high = dict(up.stats(DATA, TODAY), power=9001)
+        self.assertNotIn("OVER 9000", up.render_card(low, [], "dark", TODAY))
+        self.assertIn("OVER 9000", up.render_card(high, [], "dark", TODAY))
 
     def test_recent_missions_order(self):
         self.assertEqual([r["name"] for r in up.recent_missions(REPOS, 2)], ["MALIK-AI", "AWS-VPC-TERRAFORM-MODULE"])

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Generate the animated profile header: assets/header-dark.svg (night) and header-light.svg (dawn).
+"""Generate the animated profile header: assets/header-dark.svg (dusk) and header-light.svg (day).
 
-Same world as the profile art: a moonlit sky, drifting red-outlined clouds, rising embers
-(cherry-blossom petals at dawn), the name over a katana-style underline with a light sweep,
-and a typed, cycling subtitle. Animation is SMIL, which keeps playing when GitHub serves the
-SVG through its image proxy. Re-run after editing ROLES:  python3 scripts/build_header.py
+A Dragon Ball Z-inspired scene drawn from scratch (no official artwork): a rocky wasteland,
+a flickering golden power-up aura behind the name, an energy beam that charges under it,
+rising ki particles, seven orange star orbs, a scouter readout, and a typed, cycling subtitle.
+Animation is SMIL, which keeps playing when GitHub serves the SVG through its image proxy.
+Re-run after editing ROLES:  python3 scripts/build_header.py
 """
 from __future__ import annotations
 
+import math
 import random
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -17,80 +19,127 @@ W, H = 1000, 260
 NAME = "REGGIE JONES"
 ROLES = [
     "Infrastructure Security Engineer II",
-    "Cloud shinobi of AWS & GCP",
-    "Terraform module forger",
-    "Secure-by-default is my ninja way",
+    "Training in the cloud: AWS · GCP · Azure",
+    "Power level: over 9000 (in Terraform)",
+    "Secure-by-default is my fighting style",
 ]
 SLOT = 4.0  # seconds each role stays on screen
 
 THEMES = {
     "dark": {
-        "sky": ("#070b1a", "#121a3a", "#2a1430"), "text": "#f1f5f9", "sub": "#fca5a5", "kanji": "#ffffff",
-        "cloud_fill": "#0d1226", "cloud_stroke": "#dc2626", "moon": "#f8fafc", "glow": "#cbd5e1",
-        "blade": "#dc2626", "particle": "#fb923c", "stars": True, "petals": False,
+        "sky": ("#140a2e", "#3b0764", "#7c2d12"), "rock": ("#2a1208", "#3d1b0b"), "text_stroke": "#1c0a00",
+        "sub": "#fde68a", "aura": "#facc15", "aura2": "#f97316", "beam": "#60a5fa", "ki": "#fef08a",
+        "scouter_bg": "#052e16", "scouter": "#4ade80", "orb": "#f97316", "orb_hi": "#fed7aa", "star": "#dc2626",
     },
     "light": {
-        "sky": ("#fff7ed", "#fde2e4", "#fbcfe8"), "text": "#1e1b2e", "sub": "#b91c1c", "kanji": "#7f1d1d",
-        "cloud_fill": "#ffffff", "cloud_stroke": "#dc2626", "moon": "#fff1f2", "glow": "#fecdd3",
-        "blade": "#b91c1c", "particle": "#f9a8d4", "stars": False, "petals": True,
+        "sky": ("#fef3c7", "#fdba74", "#fb923c"), "rock": ("#b45309", "#92400e"), "text_stroke": "#7c2d12",
+        "sub": "#1e3a8a", "aura": "#fde047", "aura2": "#fb923c", "beam": "#2563eb", "ki": "#ffffff",
+        "scouter_bg": "#dcfce7", "scouter": "#15803d", "orb": "#f97316", "orb_hi": "#ffedd5", "star": "#b91c1c",
     },
 }
 
-# A stylized cloud: four rounded lobes on a flat base (original shape, drawn at 0,0).
-CLOUD = ("M0 40 Q0 22 18 22 Q22 4 44 6 Q56 -8 76 4 Q96 0 100 20 Q120 22 120 40 Z "
-         "M30 30 Q40 24 50 30 M66 22 Q76 16 86 24")
+
+def mountains(t: dict) -> str:
+    far, near = t["rock"]
+    return (
+        f'<path d="M0 205 L70 170 L110 182 L160 140 L210 175 L270 158 L330 190 L400 178 L470 196 '
+        f'L560 172 L630 188 L700 150 L760 176 L830 160 L900 186 L1000 168 L1000 260 L0 260 Z" fill="{far}" opacity="0.85"/>'
+        f'<path d="M0 230 L90 214 L140 222 L200 200 L260 226 L340 216 L420 232 L520 218 L600 236 '
+        f'L690 214 L770 230 L860 212 L930 228 L1000 218 L1000 260 L0 260 Z" fill="{near}"/>'
+    )
 
 
-def clouds(t: dict, rng: random.Random) -> str:
-    out = []
-    for y, scale, dur, begin in ((46, 1.0, 70, 0), (150, 0.75, 55, -30), (205, 1.2, 90, -55)):
+def aura(t: dict, rng: random.Random) -> str:
+    """Golden flame tongues rising behind the name, each flickering on its own rhythm."""
+    out = [f'<ellipse cx="{W / 2}" cy="108" rx="330" ry="48" fill="{t["aura2"]}" opacity="0.35" filter="url(#soft)">'
+           f'<animate attributeName="opacity" values="0.25;0.45;0.25" dur="1.4s" repeatCount="indefinite"/></ellipse>']
+    for i in range(16):
+        x = 215 + i * 38 + rng.randint(-8, 8)
+        h = rng.randint(58, 96)
+        w = rng.randint(14, 22)
+        dur = rng.uniform(0.45, 0.85)
+        color = t["aura"] if i % 2 else t["aura2"]
+        flame = f"M{-w} 0 Q{-w} {-h * 0.45:.0f} 0 {-h} Q{w} {-h * 0.45:.0f} {w} 0 Z"
         out.append(
-            f'<g opacity="0.85"><g transform="scale({scale})">'
-            f'<path d="{CLOUD}" fill="{t["cloud_fill"]}" stroke="{t["cloud_stroke"]}" stroke-width="3" '
-            f'stroke-linejoin="round" stroke-linecap="round"/></g>'
-            f'<animateTransform attributeName="transform" type="translate" from="-160 {y}" to="{W + 40} {y}" '
-            f'dur="{dur}s" begin="{begin}s" repeatCount="indefinite"/></g>'
+            f'<g transform="translate({x} 142)"><path d="{flame}" fill="{color}" opacity="0.75" filter="url(#soft)">'
+            f'<animateTransform attributeName="transform" type="scale" values="1 1;1.1 1.3;0.95 0.85;1 1" '
+            f'dur="{dur:.2f}s" begin="{-rng.uniform(0, dur):.2f}s" repeatCount="indefinite"/></path></g>'
         )
     return "\n".join(out)
 
 
-def particles(t: dict, rng: random.Random) -> str:
+def star(cx: float, cy: float, r: float, color: str) -> str:
+    pts = []
+    for i in range(10):
+        ang = -math.pi / 2 + math.pi * i / 5
+        rr = r if i % 2 == 0 else r * 0.45
+        pts.append(f"{cx + math.cos(ang) * rr:.1f},{cy + math.sin(ang) * rr:.1f}")
+    return f'<polygon points="{" ".join(pts)}" fill="{color}"/>'
+
+
+def orbs(t: dict, rng: random.Random) -> str:
+    """Seven orange orbs with 1-7 stars, floating along an arc on the right."""
     out = []
-    for i in range(18):
-        x = rng.randint(20, W - 20)
-        dur = rng.uniform(4.5, 8.0)
+    for n in range(1, 8):
+        ang = math.pi * (0.95 + 0.6 * (n - 1) / 6)
+        x = 905 + math.cos(ang) * 100 + 60
+        y = 165 + math.sin(ang) * 105
+        r = 11
+        stars = []
+        for k in range(n):  # small stars arranged in a ring
+            a = 2 * math.pi * k / n
+            sr = 0 if n == 1 else 4.2
+            stars.append(star(x + math.cos(a) * sr, y + 1 + math.sin(a) * sr, 2.6 if n < 5 else 2.0, t["star"]))
+        dur = rng.uniform(2.6, 3.6)
+        out.append(
+            f'<g><circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="url(#orb)" stroke="{t["star"]}" stroke-opacity="0.25"/>'
+            f'<ellipse cx="{x - 3.5:.1f}" cy="{y - 4.5:.1f}" rx="3.5" ry="2" fill="{t["orb_hi"]}" opacity="0.8"/>{"".join(stars)}'
+            f'<animateTransform attributeName="transform" type="translate" values="0 0;0 -5;0 0" dur="{dur:.1f}s" '
+            f'begin="{-rng.uniform(0, dur):.1f}s" repeatCount="indefinite"/></g>'
+        )
+    return "\n".join(out)
+
+
+def ki(t: dict, rng: random.Random) -> str:
+    out = []
+    for _ in range(20):
+        x = rng.randint(220, 780)
+        dur = rng.uniform(1.6, 3.2)
         begin = -rng.uniform(0, dur)
-        if t["petals"]:  # petals drift down and sway
-            out.append(
-                f'<ellipse cx="0" cy="0" rx="4" ry="2.4" fill="{t["particle"]}" opacity="0.85">'
-                f'<animateTransform attributeName="transform" type="translate" values="{x} -10; {x + 30} {H // 2}; {x - 10} {H + 10}" '
-                f'dur="{dur:.1f}s" begin="{begin:.1f}s" repeatCount="indefinite"/></ellipse>'
-            )
-        else:  # embers rise and fade
-            r = rng.choice((1.6, 2, 2.4))
-            out.append(
-                f'<circle cx="{x}" cy="{H}" r="{r}" fill="{t["particle"]}">'
-                f'<animate attributeName="cy" values="{H + 5};{rng.randint(60, 140)}" dur="{dur:.1f}s" begin="{begin:.1f}s" repeatCount="indefinite"/>'
-                f'<animate attributeName="opacity" values="0;1;0" dur="{dur:.1f}s" begin="{begin:.1f}s" repeatCount="indefinite"/></circle>'
-            )
+        out.append(
+            f'<rect x="{x}" y="0" width="2" height="{rng.randint(8, 16)}" rx="1" fill="{t["ki"]}">'
+            f'<animate attributeName="y" values="{H};{rng.randint(20, 90)}" dur="{dur:.1f}s" begin="{begin:.1f}s" repeatCount="indefinite"/>'
+            f'<animate attributeName="opacity" values="0;1;0" dur="{dur:.1f}s" begin="{begin:.1f}s" repeatCount="indefinite"/></rect>'
+        )
     return "\n".join(out)
 
 
-def stars(t: dict, rng: random.Random) -> str:
-    if not t["stars"]:
-        return ""
-    out = []
-    for _ in range(26):
-        x, y = rng.randint(10, W - 10), rng.randint(8, 120)
-        d = rng.uniform(2, 5)
-        out.append(f'<circle cx="{x}" cy="{y}" r="{rng.choice((0.8, 1.1, 1.4))}" fill="#e2e8f0">'
-                   f'<animate attributeName="opacity" values="0.2;1;0.2" dur="{d:.1f}s" begin="{-rng.uniform(0, d):.1f}s" repeatCount="indefinite"/></circle>')
-    return "\n".join(out)
+def scouter(t: dict) -> str:
+    """A green HUD readout whose number climbs until it's over 9000."""
+    readings = ["1,200", "4,500", "8,000", "9,001+"]
+    total = 4.0
+    texts = []
+    for i, value in enumerate(readings):
+        on = ";".join("1" if j == i else "0" for j in range(len(readings)))
+        texts.append(
+            f'<text x="34" y="64" font-size="20" font-weight="800" fill="{t["scouter"]}" '
+            f'font-family="ui-monospace, Menlo, Consolas, monospace" opacity="0">{value}'
+            f'<animate attributeName="opacity" values="{on};{on.split(";")[-1]}" calcMode="discrete" '
+            f'keyTimes="0;0.2;0.4;0.6;1" dur="{total}s" repeatCount="indefinite"/></text>'
+        )
+    return (
+        f'<g><rect x="22" y="22" width="150" height="56" rx="8" fill="{t["scouter_bg"]}" fill-opacity="0.85" '
+        f'stroke="{t["scouter"]}" stroke-width="2"/>'
+        f'<text x="34" y="40" font-size="10" font-weight="700" letter-spacing="2" fill="{t["scouter"]}" '
+        f'font-family="ui-monospace, Menlo, Consolas, monospace">POWER LEVEL</text>'
+        f'{"".join(texts)}'
+        f'<circle cx="156" cy="36" r="4" fill="{t["scouter"]}"><animate attributeName="opacity" values="1;0.2;1" dur="0.8s" repeatCount="indefinite"/></circle></g>'
+    )
 
 
 def roles(t: dict) -> str:
     total = SLOT * len(ROLES)
-    size = 24
+    size = 22
     out = []
     for i, role in enumerate(ROLES):
         width = len(role) * size * 0.62  # monospace glyphs are ~0.6em wide; slight margin so the wipe never clips
@@ -101,13 +150,13 @@ def roles(t: dict) -> str:
         times = f"0;{s:.4f};{type_done:.4f};{erase_at:.4f};{e:.4f};1"
         widths = f"0;0;{width:.0f};{width:.0f};0;0"
         cursor_x = f"{x0:.0f};{x0:.0f};{x0 + width:.0f};{x0 + width:.0f};{x0:.0f};{x0:.0f}"
-        visible = f"0;1;1;1;0;0" if i else "1;1;1;1;0;0"
+        visible = "0;1;1;1;0;0" if i else "1;1;1;1;0;0"
         out.append(
-            f'<clipPath id="r{i}"><rect x="{x0:.0f}" y="168" height="40" width="0">'
+            f'<clipPath id="r{i}"><rect x="{x0:.0f}" y="166" height="40" width="0">'
             f'<animate attributeName="width" values="{widths}" keyTimes="{times}" dur="{total}s" repeatCount="indefinite"/></rect></clipPath>'
-            f'<text x="{x0:.0f}" y="196" font-size="{size}" fill="{t["sub"]}" clip-path="url(#r{i})" '
-            f'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="600">{escape(role)}</text>'
-            f'<rect y="174" width="3" height="28" fill="{t["sub"]}" opacity="0">'
+            f'<text x="{x0:.0f}" y="194" font-size="{size}" fill="{t["sub"]}" clip-path="url(#r{i})" '
+            f'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="700">{escape(role)}</text>'
+            f'<rect y="172" width="3" height="27" fill="{t["sub"]}" opacity="0">'
             f'<animate attributeName="x" values="{cursor_x}" keyTimes="{times}" dur="{total}s" repeatCount="indefinite"/>'
             f'<animate attributeName="opacity" values="{visible}" keyTimes="{times}" dur="{total}s" repeatCount="indefinite" calcMode="discrete"/></rect>'
         )
@@ -116,33 +165,32 @@ def roles(t: dict) -> str:
 
 def build(theme: str) -> str:
     t = THEMES[theme]
-    rng = random.Random(42)  # deterministic: rebuilding doesn't churn the file
+    rng = random.Random(9001)  # deterministic: rebuilding doesn't churn the file
     a, b, c = t["sky"]
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="title desc">
 <title id="title">Reggie Jones</title>
-<desc id="desc">Animated banner: Reggie Jones, Infrastructure Security Engineer II. A moonlit sky with drifting clouds and the roles {escape(", ".join(ROLES))}.</desc>
+<desc id="desc">Animated banner: Reggie Jones powering up with a golden aura over a rocky wasteland, a scouter reading over 9000, and the roles {escape(", ".join(ROLES))}.</desc>
 <defs>
-  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{a}"/><stop offset="0.6" stop-color="{b}"/><stop offset="1" stop-color="{c}"/></linearGradient>
-  <radialGradient id="moonGlow"><stop offset="0" stop-color="{t["glow"]}" stop-opacity="0.55"/><stop offset="1" stop-color="{t["glow"]}" stop-opacity="0"/></radialGradient>
-  <linearGradient id="shine" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-  <clipPath id="blade"><rect x="290" y="136" width="420" height="4" rx="2"/></clipPath>
-  <filter id="glow" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{a}"/><stop offset="0.55" stop-color="{b}"/><stop offset="1" stop-color="{c}"/></linearGradient>
+  <linearGradient id="nameFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fef9c3"/><stop offset="0.5" stop-color="#facc15"/><stop offset="1" stop-color="#f97316"/></linearGradient>
+  <linearGradient id="beam" x1="0" x2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.3" stop-color="{t["beam"]}"/><stop offset="1" stop-color="{t["beam"]}" stop-opacity="0"/></linearGradient>
+  <radialGradient id="orb" cx="0.4" cy="0.35"><stop offset="0" stop-color="#fdba74"/><stop offset="1" stop-color="{t["orb"]}"/></radialGradient>
+  <filter id="soft" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+  <filter id="beamGlow" x="-10%" y="-300%" width="120%" height="700%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>
 <rect width="{W}" height="{H}" rx="18" fill="url(#sky)"/>
-{stars(t, rng)}
-<circle cx="870" cy="70" r="90" fill="url(#moonGlow)"/>
-<circle cx="870" cy="70" r="38" fill="{t["moon"]}"/>
-<circle cx="858" cy="62" r="6" fill="{t["glow"]}" opacity="0.5"/><circle cx="882" cy="82" r="4" fill="{t["glow"]}" opacity="0.45"/>
-<text x="70" y="200" font-size="170" fill="{t["kanji"]}" opacity="0.07" font-family="'Hiragino Mincho ProN', 'Yu Mincho', serif">忍</text>
-{clouds(t, rng)}
-<text x="{W / 2:.0f}" y="118" text-anchor="middle" font-size="62" font-weight="800" letter-spacing="7" fill="{t["text"]}"
-  font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" filter="url(#glow)">{NAME}</text>
-<rect x="290" y="136" width="420" height="4" rx="2" fill="{t["blade"]}"/>
-<rect x="250" y="134" width="30" height="8" rx="2" fill="{t["text"]}" opacity="0.8"/>
-<g clip-path="url(#blade)"><rect y="134" width="80" height="8" fill="url(#shine)">
-  <animate attributeName="x" values="210;720;720" keyTimes="0;0.4;1" dur="4s" repeatCount="indefinite"/></rect></g>
+{mountains(t)}
+{aura(t, rng)}
+{ki(t, rng)}
+<text x="{W / 2:.0f}" y="128" text-anchor="middle" font-size="64" font-weight="900" letter-spacing="5" fill="url(#nameFill)"
+  stroke="{t["text_stroke"]}" stroke-width="5" paint-order="stroke" stroke-linejoin="round"
+  font-family="'Arial Black', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">{NAME}</text>
+<g filter="url(#beamGlow)"><rect x="290" y="144" height="6" rx="3" width="0" fill="url(#beam)">
+  <animate attributeName="width" values="0;420;420;0" keyTimes="0;0.35;0.8;1" dur="3s" repeatCount="indefinite"/></rect>
+  <circle cx="290" cy="147" r="7" fill="#ffffff"><animate attributeName="r" values="4;9;4" dur="3s" repeatCount="indefinite"/></circle></g>
+{scouter(t)}
+{orbs(t, rng)}
 {roles(t)}
-{particles(t, rng)}
 </svg>
 '''
 
